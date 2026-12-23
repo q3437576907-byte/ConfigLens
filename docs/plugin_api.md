@@ -1,4 +1,4 @@
-# Plugin package and API notes (v0.2)
+# Plugin package and API notes (API version 1)
 
 Plugins are folders under `plugins/`. A package contains a UTF-8 `manifest.json` and the entry file it declares:
 

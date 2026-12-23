@@ -57,7 +57,9 @@ The portable folder can be copied and launched from another directory. User data
 
 ## Windows installer
 
-The Inno Setup source is `installer/ConfigLens.iss`. It is configured for a per-user installation, optional desktop and Start Menu shortcuts, and leaves `%LOCALAPPDATA%\ConfigLens` untouched on uninstall. Compile it with Inno Setup after building and testing the portable folder. The installer is not part of a release until that compile and install/uninstall test have passed.
+The Inno Setup source is `installer/ConfigLens.iss`. It is configured for a per-user installation, optional desktop and Start Menu shortcuts, and leaves `%LOCALAPPDATA%\ConfigLens` untouched on uninstall. Compile it with Inno Setup after building and testing the portable folder.
+
+The 0.1.0 installer, `ConfigLens-0.1.0-windows-x64-Setup.exe`, has been compiled and passed silent per-user install, bundled plugin-worker and silent uninstall tests; checksums and test notes are in the [0.1.0 release notes](docs/RELEASE_NOTES-0.1.0.md). The installed application's first graphical launch was verified in an isolated environment: the main window opened and closed normally, and the real user data directory remained unchanged. This was a startup-only check; GUI feature interactions and testing on a clean machine or separate Windows user account have not been verified.
 
 ## Plugin execution and security
 

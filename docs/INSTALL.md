@@ -14,7 +14,7 @@ The source installer is `installer/ConfigLens.iss`. It requires Inno Setup 6 to 
 
 Uninstall removes application files from the chosen install folder. It does not remove `%LOCALAPPDATA%\ConfigLens`, which contains user history, plugin state, and installed community plugins. Review and back up that data separately if you want to remove it manually.
 
-An installer is a release artifact only after the `.iss` file has been compiled and the resulting installer has passed install, launch, and uninstall tests. ConfigLens does not claim code-signing or Microsoft certification.
+The 0.1.0 installer, `ConfigLens-0.1.0-windows-x64-Setup.exe`, was compiled with Inno Setup 6.7.3 and passed silent per-user install, bundled plugin-worker and silent uninstall tests; see the [0.1.0 release notes](RELEASE_NOTES-0.1.0.md) for versions and checksums. The installed application has passed an isolated first-launch check: its main window opened and closed normally, and the existing user data directory remained unchanged. This check did not cover GUI feature interactions. The installer has not been tested on a clean machine or a separate Windows user account. The installer is not code-signed, and ConfigLens does not claim Microsoft certification.
 
 ## Build from source
 
