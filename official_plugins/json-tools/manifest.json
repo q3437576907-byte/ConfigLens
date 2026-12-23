@@ -1,0 +1,10 @@
+{
+  "id": "json-tools",
+  "name": "JSON Tools",
+  "version": "1.0.0",
+  "author": "ConfigLens Team",
+  "api_version": "1",
+  "entry": "plugin.py",
+  "description": "JSON formatting, minification, and syntax validation",
+  "permissions": ["config.read", "config.validate"]
+}

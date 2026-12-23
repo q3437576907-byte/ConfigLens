@@ -1,0 +1,10 @@
+{
+  "id": "config-converter",
+  "name": "Config Converter",
+  "version": "1.0.0",
+  "author": "ConfigLens Team",
+  "api_version": "1",
+  "entry": "plugin.py",
+  "description": "Convert JSON, YAML, and TOML with explicit loss checks",
+  "permissions": ["config.read", "config.validate"]
+}

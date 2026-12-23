@@ -1,0 +1,10 @@
+{
+  "id": "secret-scanner",
+  "name": "Secret Scanner",
+  "version": "1.0.0",
+  "author": "ConfigLens Team",
+  "api_version": "1",
+  "entry": "plugin.py",
+  "description": "Find likely local secrets and return redacted findings",
+  "permissions": ["config.read"]
+}

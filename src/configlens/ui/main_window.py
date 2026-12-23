@@ -1,0 +1,506 @@
+"""Main ConfigLens desktop window."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QDir, QTimer, Qt
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QFileSystemModel,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QTreeView,
+    QVBoxLayout,
+    QWidget,
+)
+
+from configlens import __version__
+from configlens.core.formats import format_for_path, format_json, validate_config
+from configlens.core.storage import atomic_write_text
+from configlens.database.history import HistoryStore, default_data_dir
+from configlens.editor.dialogs import (
+    CompareDialog,
+    ConversionPreviewDialog,
+    HistoryDialog,
+    PluginManagerDialog,
+)
+from configlens.plugins.manager import PluginManager
+from configlens.plugins.rpc_client import PluginRPCError
+from configlens.plugins.service import PluginService
+
+FILE_FILTER = "配置文件 (*.json *.yaml *.yml *.toml);;所有文件 (*)"
+
+
+class MainWindow(QMainWindow):
+    """Local configuration editor with parse-before-save and version history."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("ConfigLens")
+        self.resize(1180, 760)
+        self.current_path: Path | None = None
+        self._last_saved_text = ""
+        self.history = HistoryStore()
+        if getattr(sys, "frozen", False):
+            self.project_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+            data_dir = default_data_dir()
+            self.plugins = PluginManager(
+                data_dir / "plugins",
+                state_path=data_dir / "plugin_state.json",
+                official_dir=self.project_root / "official_plugins",
+            )
+            plugin_log_dir = data_dir / "plugin_logs"
+        else:
+            self.project_root = Path(__file__).resolve().parents[3]
+            self.plugins = PluginManager(self.project_root / "plugins")
+            plugin_log_dir = self.project_root / "data" / "plugin_logs"
+        self.plugin_service = PluginService(self.plugins, log_dir=plugin_log_dir)
+        self._build_ui()
+        self._build_menus()
+        self._apply_style()
+        self._status_timer = QTimer(self)
+        self._status_timer.setSingleShot(True)
+        self._status_timer.setInterval(180)
+        self._status_timer.timeout.connect(self._update_syntax_status)
+        self.editor.textChanged.connect(self._schedule_status_check)
+        self._update_syntax_status()
+
+    def _build_ui(self) -> None:
+        root = QWidget(self)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(16, 14, 16, 10)
+        outer.setSpacing(10)
+
+        heading = QHBoxLayout()
+        brand = QLabel("ConfigLens")
+        brand.setObjectName("brand")
+        subtitle = QLabel("本地配置编辑与检查")
+        subtitle.setObjectName("subtitle")
+        heading.addWidget(brand)
+        heading.addWidget(subtitle)
+        heading.addStretch(1)
+        self.open_button = QPushButton("打开文件")
+        self.open_button.clicked.connect(self.open_file)
+        heading.addWidget(self.open_button)
+        outer.addLayout(heading)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal, root)
+        sidebar = QWidget(splitter)
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(8, 8, 8, 8)
+        side_title = QLabel("文件导航")
+        side_title.setObjectName("sectionTitle")
+        side_layout.addWidget(side_title)
+        self.folder_label = QLabel(str(self.project_root))
+        self.folder_label.setObjectName("folderLabel")
+        self.folder_label.setWordWrap(True)
+        side_layout.addWidget(self.folder_label)
+        self.file_model = QFileSystemModel(self)
+        self.file_model.setFilter(QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot)
+        self.file_model.setNameFilters(["*.json", "*.yaml", "*.yml", "*.toml"])
+        self.file_model.setNameFilterDisables(False)
+        root_index = self.file_model.setRootPath(str(self.project_root))
+        self.file_tree = QTreeView(sidebar)
+        self.file_tree.setModel(self.file_model)
+        self.file_tree.setRootIndex(root_index)
+        self.file_tree.setHeaderHidden(True)
+        for column in (1, 2, 3):
+            self.file_tree.hideColumn(column)
+        self.file_tree.doubleClicked.connect(self._activate_file_tree_item)
+        side_layout.addWidget(self.file_tree, 1)
+        choose_folder = QPushButton("選擇資料夾…")
+        choose_folder.clicked.connect(self.choose_folder)
+        side_layout.addWidget(choose_folder)
+
+        editor_panel = QWidget(splitter)
+        editor_layout = QVBoxLayout(editor_panel)
+        editor_layout.setContentsMargins(0, 8, 0, 0)
+        self.document_label = QLabel("尚未開啟文件")
+        self.document_label.setObjectName("documentLabel")
+        editor_layout.addWidget(self.document_label)
+        self.editor = QPlainTextEdit(editor_panel)
+        self.editor.setPlaceholderText("使用左侧文件导航或“打开文件”载入 JSON、YAML 或 TOML 配置。")
+        self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.editor.setTabStopDistance(32)
+        editor_layout.addWidget(self.editor, 1)
+        splitter.addWidget(sidebar)
+        splitter.addWidget(editor_panel)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([270, 870])
+        outer.addWidget(splitter, 1)
+        self.setCentralWidget(root)
+        self.statusBar().showMessage("就绪 · 数据保存在本机")
+
+    def _action(self, menu: object, label: str, callback: object, shortcut: str | None = None) -> QAction:
+        action = QAction(label, self)
+        if shortcut:
+            action.setShortcut(shortcut)
+        action.triggered.connect(callback)  # type: ignore[arg-type]
+        menu.addAction(action)  # type: ignore[attr-defined]
+        return action
+
+    def _build_menus(self) -> None:
+        file_menu = self.menuBar().addMenu("文件")
+        self._action(file_menu, "打开…", self.open_file, "Ctrl+O")
+        self._action(file_menu, "保存", self.save_file, "Ctrl+S")
+        self._action(file_menu, "另存为…", self.save_as, "Ctrl+Shift+S")
+        file_menu.addSeparator()
+        self._action(file_menu, "退出", self.close, "Alt+F4")
+
+        edit_menu = self.menuBar().addMenu("编辑")
+        self._action(edit_menu, "撤销", self.editor.undo, "Ctrl+Z")
+        self._action(edit_menu, "重做", self.editor.redo, "Ctrl+Y")
+        edit_menu.addSeparator()
+        self._action(edit_menu, "剪切", self.editor.cut, "Ctrl+X")
+        self._action(edit_menu, "复制", self.editor.copy, "Ctrl+C")
+        self._action(edit_menu, "粘贴", self.editor.paste, "Ctrl+V")
+        self._action(edit_menu, "全选", self.editor.selectAll, "Ctrl+A")
+
+        tools_menu = self.menuBar().addMenu("工具")
+        self._action(tools_menu, "检查语法", self.validate_current, "Ctrl+Shift+V")
+        self._action(tools_menu, "格式化 JSON", self.format_current_json, "Ctrl+Alt+F")
+        tools_menu.addSeparator()
+        self._action(tools_menu, "比较两份配置…", self.compare_files)
+        self._action(tools_menu, "查看本地版本历史…", self.show_history)
+
+        plugin_menu = self.menuBar().addMenu("插件")
+        json_menu = plugin_menu.addMenu("JSON Tools")
+        self._action(json_menu, "格式化 JSON", lambda checked=False: self._run_json_tool("format"))
+        self._action(json_menu, "压缩 JSON", lambda checked=False: self._run_json_tool("compact"))
+        self._action(json_menu, "验证 JSON", lambda checked=False: self._run_json_tool("validate"))
+        self._action(plugin_menu, "扫描当前配置中的疑似密钥…", self._scan_secrets)
+        self._action(plugin_menu, "转换当前配置格式…", self._convert_config)
+        plugin_menu.addSeparator()
+        self._action(plugin_menu, "插件管理…", self.show_plugins)
+
+        help_menu = self.menuBar().addMenu("帮助")
+        self._action(help_menu, "关于 ConfigLens", self.show_about)
+
+    def _apply_style(self) -> None:
+        self.setStyleSheet(
+            "QMainWindow { background: #f4f6fa; }"
+            "QWidget { font-family: 'Segoe UI'; font-size: 10pt; color: #1d2939; }"
+            "#brand { font-size: 20pt; font-weight: 650; color: #183153; }"
+            "#subtitle, #folderLabel { color: #64748b; }"
+            "#sectionTitle { font-size: 11pt; font-weight: 600; }"
+            "#documentLabel { font-size: 11pt; font-weight: 600; padding: 6px 4px; }"
+            "QTreeView, QPlainTextEdit { background: #ffffff; border: 1px solid #d7dee9; border-radius: 8px; }"
+            "QPlainTextEdit { padding: 12px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 10.5pt; }"
+            "QPushButton { background: #ffffff; border: 1px solid #ccd5e0; border-radius: 6px; padding: 7px 12px; }"
+            "QPushButton:hover { background: #edf3fb; border-color: #94a9c5; }"
+            "QMenuBar { background: #f4f6fa; }"
+            "QStatusBar { background: #e9eef5; color: #455468; }"
+        )
+
+    def _set_current_path(self, path: Path) -> None:
+        self.current_path = path.resolve()
+        self.document_label.setText(str(self.current_path))
+        self._last_saved_text = self.editor.toPlainText()
+        self.editor.document().setModified(False)
+        self._schedule_status_check()
+
+    def _activate_file_tree_item(self, index: object) -> None:
+        path = Path(self.file_model.filePath(index))  # type: ignore[arg-type]
+        if path.is_dir():
+            self.file_tree.setRootIndex(self.file_model.index(str(path)))
+            self.folder_label.setText(str(path))
+            return
+        if path.suffix.lower() in {".json", ".yaml", ".yml", ".toml"}:
+            self._open_path(path)
+
+    def choose_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "选择配置文件夹", str(Path.home()))
+        if folder:
+            self.folder_label.setText(folder)
+            self.file_tree.setRootIndex(self.file_model.index(folder))
+
+    def open_file(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(self, "打开配置文件", str(Path.home()), FILE_FILTER)
+        if filename:
+            self._open_path(Path(filename))
+
+    def _open_path(self, path: Path) -> None:
+        if not self._confirm_discard_changes():
+            return
+        try:
+            format_for_path(path)
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError) as exc:
+            QMessageBox.critical(self, "无法打开文件", str(exc))
+            return
+        self.editor.setPlainText(text)
+        self._set_current_path(path)
+        self.statusBar().showMessage(f"已打开本地文件：{path.name}", 5000)
+
+    def save_as(self) -> None:
+        suggested = str(self.current_path) if self.current_path else str(Path.home() / "config.json")
+        filename, _ = QFileDialog.getSaveFileName(self, "另存为", suggested, FILE_FILTER)
+        if filename:
+            self.current_path = Path(filename)
+            self.save_file()
+
+    def save_file(self) -> bool:
+        if self.current_path is None:
+            suggested = str(Path.home() / "config.json")
+            filename, _ = QFileDialog.getSaveFileName(self, "保存配置文件", suggested, FILE_FILTER)
+            if not filename:
+                return False
+            self.current_path = Path(filename)
+        path = self.current_path
+        try:
+            format_name = format_for_path(path)
+            text = self.editor.toPlainText()
+            validate_config(text, format_name)
+        except Exception as exc:
+            QMessageBox.critical(self, "语法检查失败", f"文件尚未保存。请先修正配置语法。\n\n{exc}")
+            self.statusBar().showMessage("语法错误 · 文件未保存")
+            return False
+        try:
+            atomic_write_text(path, text)
+        except OSError as exc:
+            QMessageBox.critical(self, "保存失败", f"文件未能保存：\n{exc}")
+            return False
+        self._set_current_path(path)
+        try:
+            self.history.record(path, text)
+            message = f"已保存并记录本地版本：{path.name}"
+        except OSError as exc:
+            message = f"文件已保存，但本地历史写入失败：{exc}"
+            QMessageBox.warning(self, "历史记录不可用", message)
+        self.statusBar().showMessage(message, 7000)
+        return True
+
+    def validate_current(self) -> bool:
+        if self.current_path is None:
+            QMessageBox.information(self, "尚未打开文件", "请先打开一个 JSON、YAML 或 TOML 文件。")
+            return False
+        try:
+            validate_config(self.editor.toPlainText(), format_for_path(self.current_path))
+        except Exception as exc:
+            QMessageBox.critical(self, "语法无效", str(exc))
+            self.statusBar().showMessage("语法无效")
+            return False
+        QMessageBox.information(self, "语法有效", "配置语法检查通过。")
+        self.statusBar().showMessage("语法有效")
+        return True
+
+    def format_current_json(self) -> None:
+        if self.current_path is None or format_for_path(self.current_path) != "json":
+            QMessageBox.information(self, "仅支持 JSON", "请先打开一个 JSON 文件。")
+            return
+        try:
+            self.editor.setPlainText(format_json(self.editor.toPlainText()))
+            self.editor.document().setModified(True)
+            self.statusBar().showMessage("JSON 已格式化；保存前仍会检查语法。")
+        except Exception as exc:
+            QMessageBox.critical(self, "JSON 格式化失败", str(exc))
+
+    def compare_files(self) -> None:
+        first_default = str(self.current_path) if self.current_path else str(Path.home())
+        first, _ = QFileDialog.getOpenFileName(self, "选择第一份配置", first_default, FILE_FILTER)
+        if not first:
+            return
+        second, _ = QFileDialog.getOpenFileName(self, "选择第二份配置", str(Path(first).parent), FILE_FILTER)
+        if not second:
+            return
+        try:
+            dialog = CompareDialog(Path(first), Path(second), self)
+            dialog.exec()
+        except (OSError, UnicodeError) as exc:
+            QMessageBox.critical(self, "比较失败", str(exc))
+
+    def show_history(self) -> None:
+        if self.current_path is None:
+            QMessageBox.information(self, "尚未打开文件", "请先打开要查看历史的配置文件。")
+            return
+        dialog = HistoryDialog(self.history, self.current_path, self)
+        if dialog.exec() != HistoryDialog.DialogCode.Accepted or dialog.selected_version_id is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "确认恢复历史版本",
+            "恢复前会将当前文件另存为同目录备份。继续恢复所选版本吗？",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            backup = self.history.restore(dialog.selected_version_id)
+            self.editor.setPlainText(self.current_path.read_text(encoding="utf-8"))
+            self._last_saved_text = self.editor.toPlainText()
+            self.editor.document().setModified(False)
+            self.statusBar().showMessage(f"已恢复历史版本；当前文件备份：{backup}", 9000)
+        except (KeyError, OSError, UnicodeError) as exc:
+            QMessageBox.critical(self, "恢复失败", str(exc))
+
+    def show_plugins(self) -> None:
+        PluginManagerDialog(self.plugins, self).exec()
+
+    def _invoke_current(self, plugin_id: str, feature_id: str, arguments: dict[str, object]) -> object | None:
+        if self.current_path is None:
+            QMessageBox.information(self, "尚未打开文件", "请先打开配置文件，再运行插件功能。")
+            return None
+        try:
+            return self.plugin_service.invoke(plugin_id, feature_id, arguments)
+        except (PluginRPCError, OSError) as exc:
+            QMessageBox.warning(self, "插件操作失败", str(exc))
+            return None
+
+    def _run_json_tool(self, feature_id: str) -> None:
+        result = self._invoke_current("json-tools", feature_id, {"text": self.editor.toPlainText()})
+        if not isinstance(result, dict):
+            return
+        if feature_id == "validate":
+            valid = bool(result.get("valid"))
+            message = result.get("message")
+            if valid:
+                QMessageBox.information(self, "JSON 有效", "JSON 语法检查通过。")
+            else:
+                QMessageBox.warning(self, "JSON 无效", str(message or "JSON 语法错误。"))
+            return
+        formatted = result.get("text")
+        if not isinstance(formatted, str):
+            QMessageBox.warning(self, "插件响应错误", "JSON Tools 返回了无效结果。")
+            return
+        self.editor.setPlainText(formatted)
+        self.editor.document().setModified(True)
+        self.statusBar().showMessage("JSON Tools 已更新编辑区；请确认后保存。", 6000)
+
+    def _scan_secrets(self) -> None:
+        result = self._invoke_current("secret-scanner", "scan", {"text": self.editor.toPlainText()})
+        if not isinstance(result, dict):
+            return
+        findings = result.get("findings", [])
+        if not isinstance(findings, list):
+            QMessageBox.warning(self, "扫描响应错误", "Secret Scanner 返回了无效结果。")
+            return
+        if not findings:
+            QMessageBox.information(self, "本地扫描完成", "没有发现疑似密钥或凭据。扫描结果未保存。")
+            return
+        lines: list[str] = []
+        for item in findings:
+            if isinstance(item, dict):
+                line = item.get("line")
+                rule = item.get("rule")
+                if isinstance(line, int) and isinstance(rule, str):
+                    lines.append(f"第 {line} 行 · {rule} · <redacted>")
+        QMessageBox.warning(
+            self,
+            "发现疑似凭据",
+            "扫描只在本机执行，真实匹配值不会显示或保存。\n\n" + "\n".join(lines),
+        )
+
+    def _convert_config(self) -> None:
+        if self.current_path is None:
+            QMessageBox.information(self, "尚未打开文件", "请先打开要转换的 JSON、YAML 或 TOML 文件。")
+            return
+        source_format = format_for_path(self.current_path)
+        target_format, accepted = QInputDialog.getItem(
+            self,
+            "选择目标格式",
+            "转换为：",
+            ["json", "yaml", "toml"],
+            0,
+            False,
+        )
+        if not accepted:
+            return
+        result = self._invoke_current(
+            "config-converter",
+            "convert",
+            {
+                "text": self.editor.toPlainText(),
+                "source_format": source_format,
+                "target_format": target_format,
+            },
+        )
+        if not isinstance(result, dict):
+            return
+        error = result.get("error")
+        converted_text = result.get("text")
+        warnings = result.get("warnings", [])
+        if isinstance(error, str):
+            QMessageBox.warning(self, "无法无损转换", error)
+            return
+        if not isinstance(converted_text, str) or not isinstance(warnings, list):
+            QMessageBox.warning(self, "插件响应错误", "Config Converter 返回了无效结果。")
+            return
+        safe_warnings = [item for item in warnings if isinstance(item, str)]
+        preview = ConversionPreviewDialog(converted_text, safe_warnings, self)
+        if preview.exec() != ConversionPreviewDialog.DialogCode.Accepted:
+            return
+        extension = {"json": ".json", "yaml": ".yaml", "toml": ".toml"}[target_format]
+        suggested = str(self.current_path.with_suffix(extension))
+        file_filter = {"json": "JSON (*.json)", "yaml": "YAML (*.yaml *.yml)", "toml": "TOML (*.toml)"}[target_format]
+        filename, _ = QFileDialog.getSaveFileName(self, "保存转换结果", suggested, file_filter)
+        if not filename:
+            return
+        target_path = Path(filename)
+        try:
+            if format_for_path(target_path) != target_format:
+                QMessageBox.warning(self, "扩展名不匹配", f"目标格式 {target_format.upper()} 需要对应的文件扩展名。")
+                return
+            validate_config(converted_text, target_format)
+            atomic_write_text(target_path, converted_text)
+        except Exception as exc:
+            QMessageBox.critical(self, "保存转换结果失败", str(exc))
+            return
+        self.editor.setPlainText(converted_text)
+        self._set_current_path(target_path)
+        try:
+            self.history.record(target_path, converted_text, source=f"plugin:config-converter:{source_format}")
+        except Exception as exc:
+            QMessageBox.warning(self, "本地历史不可用", f"转换文件已保存，但历史记录失败：{exc}")
+        self.statusBar().showMessage(f"已将 {source_format.upper()} 转换并保存为 {target_format.upper()}。", 7000)
+
+    def show_about(self) -> None:
+        QMessageBox.about(
+            self,
+            "关于 ConfigLens",
+            f"<h3>ConfigLens {__version__}</h3>"
+            "<p>离线优先的本地配置编辑与检查工具。</p>"
+            "<p>插件通过独立进程和 JSON-RPC 风格 stdio 通信运行。</p>"
+            "<p>普通子进程不是安全沙箱；未签名插件仍与应用共享当前用户的系统权限。</p>",
+        )
+
+    def _schedule_status_check(self) -> None:
+        self._status_timer.start()
+
+    def _update_syntax_status(self) -> None:
+        if self.current_path is None:
+            self.statusBar().showMessage("就绪 · 数据保存在本机")
+            return
+        try:
+            validate_config(self.editor.toPlainText(), format_for_path(self.current_path))
+        except Exception as exc:
+            self.statusBar().showMessage(f"语法无效 · {exc}")
+        else:
+            self.statusBar().showMessage("语法有效")
+
+    def _confirm_discard_changes(self) -> bool:
+        if not self.editor.document().isModified() and self.editor.toPlainText() == self._last_saved_text:
+            return True
+        answer = QMessageBox.question(
+            self,
+            "未保存的更改",
+            "当前文档有未保存的更改。是否先保存？",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return self.save_file()
+        return answer == QMessageBox.StandardButton.Discard
+
+    def closeEvent(self, event: object) -> None:
+        if self._confirm_discard_changes():
+            event.accept()  # type: ignore[attr-defined]
+        else:
+            event.ignore()  # type: ignore[attr-defined]
