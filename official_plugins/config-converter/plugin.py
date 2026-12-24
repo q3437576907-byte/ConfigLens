@@ -205,8 +205,8 @@ class ConfigConverterPlugin:
             raise ValueError("Unknown Config Converter feature")
         try:
             result = convert_text(arguments["text"], arguments["source_format"], arguments["target_format"])
-        except ConversionError as exc:
-            return {"error": str(exc)}
+        except (ValueError, yaml.YAMLError) as exc:
+            return {"error": str(exc) or type(exc).__name__}
         return {"text": result.text, "warnings": list(result.warnings)}
 
 

@@ -5,8 +5,12 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from configlens.database.history import HistoryStore
+from configlens.plugins.manager import PluginManager
+from configlens.plugins.service import PluginService
 from configlens.ui import main_window as main_window_module
 from configlens.ui.main_window import MainWindow
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def make_window(qtbot, monkeypatch, tmp_path) -> MainWindow:
@@ -114,3 +118,55 @@ def test_show_history_for_deleted_file_reports_no_backup(qtbot, monkeypatch, tmp
     assert document.read_text(encoding="utf-8") == '{"ok": true}\n'
     assert "未创建备份" in window.statusBar().currentMessage()
     assert "backup-missing" not in window.statusBar().currentMessage()
+
+
+def test_json_tools_format_invalid_json_shows_chinese_warning(qtbot, monkeypatch, tmp_path) -> None:
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    document = tmp_path / "settings.json"
+    document.write_text("{broken", encoding="utf-8")
+    window._open_path(document)
+
+    shown: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text, *args: shown.append((title, text)))
+    window._run_json_tool("format")
+
+    assert shown and shown[0][0] == "JSON 无效"
+    assert "Traceback" not in shown[0][1]
+    assert window.editor.toPlainText() == "{broken"
+
+
+def test_converter_invalid_source_shows_chinese_warning_without_worker_error(qtbot, monkeypatch, tmp_path) -> None:
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    document = tmp_path / "settings.json"
+    document.write_text("{broken", encoding="utf-8")
+    window._open_path(document)
+
+    shown: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text, *args: shown.append((title, text)))
+    window._convert_config()
+
+    assert shown and shown[0][0] == "无法转换"
+    assert "Plugin operation failed" not in shown[0][1]
+
+
+def test_disabled_plugin_error_is_localized(qtbot, monkeypatch, tmp_path) -> None:
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    manager = PluginManager(
+        tmp_path / "plugins",
+        state_path=tmp_path / "plugin_state.json",
+        official_dir=PROJECT_ROOT / "official_plugins",
+    )
+    window.plugins = manager
+    window.plugin_service = PluginService(manager, log_dir=tmp_path / "plugin_logs")
+    manager.set_enabled("json-tools", False)
+    document = tmp_path / "settings.json"
+    document.write_text('{"ok": true}\n', encoding="utf-8")
+    window._open_path(document)
+
+    shown: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text, *args: shown.append((title, text)))
+    window._run_json_tool("validate")
+
+    assert shown and shown[0][0] == "插件操作失败"
+    assert "停用" in shown[0][1]
+    assert "Enable this plugin" not in shown[0][1]

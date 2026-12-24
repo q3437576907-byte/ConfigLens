@@ -407,12 +407,41 @@ class MainWindow(QMainWindow):
         try:
             return self.plugin_service.invoke(plugin_id, feature_id, arguments)
         except (PluginRPCError, OSError) as exc:
-            QMessageBox.warning(self, "插件操作失败", str(exc))
+            QMessageBox.warning(self, "插件操作失败", self._plugin_error_text(exc))
             return None
 
+    @staticmethod
+    def _plugin_error_text(exc: BaseException) -> str:
+        if isinstance(exc, PluginRPCError):
+            messages = {
+                "plugin_missing": "插件未安装，请在“插件管理”中检查。",
+                "plugin_disabled": "该插件当前已停用，请先在“插件管理”中启用。",
+                "permission_denied": "该功能所需的插件权限未授权，请在“插件管理”中重新启用并授予权限。",
+                "worker_missing": "缺少插件工作进程程序 ConfigLensPluginWorker.exe，请重新安装或解压完整的程序包。",
+                "invalid_entry": "插件入口文件无效或缺失。",
+                "timeout": "插件运行超时，已终止本次操作。",
+                "plugin_crashed": "插件进程异常退出，本次操作未完成。",
+                "start_failed": "插件进程无法启动。",
+                "invalid_response": "插件返回了无效响应。",
+                "request_too_large": "内容过大，超出插件单次请求限制。",
+                "response_too_large": "插件返回结果过大。",
+            }
+            return messages.get(exc.code, "插件执行失败，请重试；如果问题持续，请查看插件日志。")
+        return f"插件文件或日志读写失败：{exc}"
+
     def _run_json_tool(self, feature_id: str) -> None:
+        if feature_id in {"format", "compact"}:
+            try:
+                validate_config(self.editor.toPlainText(), "json")
+            except Exception as exc:
+                QMessageBox.warning(self, "JSON 无效", f"当前内容不是有效的 JSON，请先修正语法。\n\n{exc}")
+                return
         result = self._invoke_current("json-tools", feature_id, {"text": self.editor.toPlainText()})
         if not isinstance(result, dict):
+            return
+        error = result.get("error")
+        if isinstance(error, str):
+            QMessageBox.warning(self, "JSON 无效", f"当前内容不是有效的 JSON，请先修正语法。\n\n{error}")
             return
         if feature_id == "validate":
             valid = bool(result.get("valid"))
@@ -459,6 +488,11 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "尚未打开文件", "请先打开要转换的 JSON、YAML 或 TOML 文件。")
             return
         source_format = format_for_path(self.current_path)
+        try:
+            validate_config(self.editor.toPlainText(), source_format)
+        except Exception as exc:
+            QMessageBox.warning(self, "无法转换", f"当前配置存在语法错误，请先修正后再转换。\n\n{exc}")
+            return
         target_format, accepted = QInputDialog.getItem(
             self,
             "选择目标格式",

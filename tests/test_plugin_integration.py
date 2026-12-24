@@ -54,3 +54,15 @@ def test_config_converter_rpc_reports_loss_and_converts(tmp_path) -> None:
     assert result["text"] == "[app]\nenabled = true\n"
     assert result["warnings"] == []
     assert "no null value" in lossy["error"]
+
+
+def test_config_converter_rpc_returns_parse_errors_instead_of_worker_failure(tmp_path) -> None:
+    service = make_service(tmp_path)
+    for source_format, text in (("json", "{"), ("yaml", "a: ["), ("toml", "a = ")):
+        result = service.invoke(
+            "config-converter",
+            "convert",
+            {"text": text, "source_format": source_format, "target_format": "json"},
+        )
+        assert isinstance(result.get("error"), str) and result["error"]
+        assert "Plugin operation failed" not in result["error"]
