@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QDir, QTimer, Qt
@@ -26,7 +28,12 @@ from PySide6.QtWidgets import (
 from configlens import __version__
 from configlens.core.formats import format_for_path, format_json, validate_config
 from configlens.core.storage import atomic_write_text
-from configlens.database.history import HistoryStore, default_data_dir
+from configlens.database.history import (
+    HistoryStore,
+    HistoryUnavailableError,
+    default_data_dir,
+    resolve_data_dir,
+)
 from configlens.editor.dialogs import (
     CompareDialog,
     ConversionPreviewDialog,
@@ -49,10 +56,15 @@ class MainWindow(QMainWindow):
         self.resize(1180, 760)
         self.current_path: Path | None = None
         self._last_saved_text = ""
-        self.history = HistoryStore()
+        self.history: HistoryStore | None = None
+        self.history_error: str | None = None
+        try:
+            self.history = HistoryStore()
+        except (HistoryUnavailableError, OSError, sqlite3.Error) as exc:
+            self.history_error = str(exc)
         if getattr(sys, "frozen", False):
             self.project_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-            data_dir = default_data_dir()
+            data_dir = self._safe_data_dir()
             self.plugins = PluginManager(
                 data_dir / "plugins",
                 state_path=data_dir / "plugin_state.json",
@@ -117,14 +129,14 @@ class MainWindow(QMainWindow):
             self.file_tree.hideColumn(column)
         self.file_tree.doubleClicked.connect(self._activate_file_tree_item)
         side_layout.addWidget(self.file_tree, 1)
-        choose_folder = QPushButton("選擇資料夾…")
+        choose_folder = QPushButton("选择文件夹…")
         choose_folder.clicked.connect(self.choose_folder)
         side_layout.addWidget(choose_folder)
 
         editor_panel = QWidget(splitter)
         editor_layout = QVBoxLayout(editor_panel)
         editor_layout.setContentsMargins(0, 8, 0, 0)
-        self.document_label = QLabel("尚未開啟文件")
+        self.document_label = QLabel("尚未打开文件")
         self.document_label.setObjectName("documentLabel")
         editor_layout.addWidget(self.document_label)
         self.editor = QPlainTextEdit(editor_panel)
@@ -139,6 +151,23 @@ class MainWindow(QMainWindow):
         splitter.setSizes([270, 870])
         outer.addWidget(splitter, 1)
         self.setCentralWidget(root)
+        self._show_startup_status()
+
+    @staticmethod
+    def _safe_data_dir() -> Path:
+        try:
+            return resolve_data_dir()
+        except HistoryUnavailableError:
+            return Path(tempfile.gettempdir()) / "ConfigLens"
+
+    def _show_startup_status(self) -> None:
+        if self.history is None:
+            self.statusBar().showMessage(f"就绪 · 本地历史记录不可用：{self.history_error or '数据目录无法写入'}")
+            return
+        data_dir = self.history.database_path.parent
+        if data_dir != default_data_dir().resolve():
+            self.statusBar().showMessage(f"就绪 · 数据保存在备用目录：{data_dir}")
+            return
         self.statusBar().showMessage("就绪 · 数据保存在本机")
 
     def _action(self, menu: object, label: str, callback: object, shortcut: str | None = None) -> QAction:
@@ -271,12 +300,16 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "保存失败", f"文件未能保存：\n{exc}")
             return False
         self._set_current_path(path)
-        try:
-            self.history.record(path, text)
-            message = f"已保存并记录本地版本：{path.name}"
-        except OSError as exc:
-            message = f"文件已保存，但本地历史写入失败：{exc}"
+        if self.history is None:
+            message = f"已保存：{path.name}（本地历史记录不可用：{self.history_error or '数据目录无法写入'}）"
             QMessageBox.warning(self, "历史记录不可用", message)
+        else:
+            try:
+                self.history.record(path, text)
+                message = f"已保存并记录本地版本：{path.name}"
+            except (OSError, sqlite3.Error) as exc:
+                message = f"文件已保存，但本地历史写入失败：{exc}"
+                QMessageBox.warning(self, "历史记录不可用", message)
         self.statusBar().showMessage(message, 7000)
         return True
 
@@ -320,6 +353,13 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "比较失败", str(exc))
 
     def show_history(self) -> None:
+        if self.history is None:
+            QMessageBox.warning(
+                self,
+                "本地历史不可用",
+                self.history_error or "本地数据目录无法写入，版本历史暂不可用。文件仍可正常打开和保存。",
+            )
+            return
         if self.current_path is None:
             QMessageBox.information(self, "尚未打开文件", "请先打开要查看历史的配置文件。")
             return
@@ -339,7 +379,7 @@ class MainWindow(QMainWindow):
             self._last_saved_text = self.editor.toPlainText()
             self.editor.document().setModified(False)
             self.statusBar().showMessage(f"已恢复历史版本；当前文件备份：{backup}", 9000)
-        except (KeyError, OSError, UnicodeError) as exc:
+        except (KeyError, OSError, UnicodeError, sqlite3.Error) as exc:
             QMessageBox.critical(self, "恢复失败", str(exc))
 
     def show_plugins(self) -> None:
@@ -456,10 +496,13 @@ class MainWindow(QMainWindow):
             return
         self.editor.setPlainText(converted_text)
         self._set_current_path(target_path)
-        try:
-            self.history.record(target_path, converted_text, source=f"plugin:config-converter:{source_format}")
-        except Exception as exc:
-            QMessageBox.warning(self, "本地历史不可用", f"转换文件已保存，但历史记录失败：{exc}")
+        if self.history is None:
+            QMessageBox.warning(self, "本地历史不可用", f"转换文件已保存，但历史记录不可用：{self.history_error or '数据目录无法写入'}")
+        else:
+            try:
+                self.history.record(target_path, converted_text, source=f"plugin:config-converter:{source_format}")
+            except Exception as exc:
+                QMessageBox.warning(self, "本地历史不可用", f"转换文件已保存，但历史记录失败：{exc}")
         self.statusBar().showMessage(f"已将 {source_format.upper()} 转换并保存为 {target_format.upper()}。", 7000)
 
     def show_about(self) -> None:
@@ -477,7 +520,7 @@ class MainWindow(QMainWindow):
 
     def _update_syntax_status(self) -> None:
         if self.current_path is None:
-            self.statusBar().showMessage("就绪 · 数据保存在本机")
+            self._show_startup_status()
             return
         try:
             validate_config(self.editor.toPlainText(), format_for_path(self.current_path))

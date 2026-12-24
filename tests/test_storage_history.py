@@ -28,3 +28,48 @@ def test_atomic_write_replaces_existing_text(tmp_path) -> None:
     atomic_write_text(target, "new: true\n")
     assert target.read_text(encoding="utf-8") == "new: true\n"
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_history_store_falls_back_when_profile_dir_is_not_writable(tmp_path, monkeypatch) -> None:
+    from configlens.database import history as history_module
+
+    blocked = tmp_path / "blocked-file"
+    blocked.write_text("not a directory", encoding="utf-8")
+    fallback = tmp_path / "fallback-data"
+    monkeypatch.setattr(history_module, "data_dir_candidates", lambda: [blocked, fallback])
+
+    store = history_module.HistoryStore()
+
+    assert store.database_path == fallback.resolve() / "history.sqlite3"
+    assert store.database_path.is_file()
+
+
+def test_history_store_raises_readable_error_when_no_dir_is_usable(tmp_path, monkeypatch) -> None:
+    import pytest
+
+    from configlens.database import history as history_module
+
+    blocked = tmp_path / "blocked-file"
+    blocked.write_text("not a directory", encoding="utf-8")
+    monkeypatch.setattr(history_module, "data_dir_candidates", lambda: [blocked])
+
+    with pytest.raises(history_module.HistoryUnavailableError) as error:
+        history_module.HistoryStore()
+    assert "本地历史记录不可用" in str(error.value)
+    assert str(blocked) in str(error.value)
+
+
+def test_history_store_recovers_when_table_was_dropped(tmp_path) -> None:
+    import sqlite3
+
+    database = tmp_path / "history.sqlite3"
+    document = tmp_path / "settings.json"
+    document.write_text("{}", encoding="utf-8")
+    store = HistoryStore(database)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE versions")
+    connection.close()
+
+    version_id = store.record(document, "{}")
+    assert [version.id for version in store.list_versions(document)] == [version_id]

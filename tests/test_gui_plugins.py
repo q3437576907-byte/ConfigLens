@@ -70,3 +70,26 @@ def test_converter_preview_confirmation_saves_new_format(qtbot, monkeypatch, tmp
     assert target.read_text(encoding="utf-8") == "[app]\nenabled = true\n"
     assert window.current_path == target.resolve()
     assert not window.editor.document().isModified()
+
+
+def test_window_starts_when_history_store_is_unavailable(qtbot, monkeypatch, tmp_path) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from configlens.database import history as history_module
+
+    def broken_store() -> object:
+        raise history_module.HistoryUnavailableError("本地历史记录不可用：模拟的无写入权限")
+
+    monkeypatch.setattr(main_window_module, "HistoryStore", broken_store)
+    window = MainWindow()
+    monkeypatch.setattr(window, "_confirm_discard_changes", lambda: True)
+    qtbot.addWidget(window)
+
+    assert window.history is None
+    assert "模拟的无写入权限" in (window.history_error or "")
+    assert "历史记录不可用" in window.statusBar().currentMessage()
+
+    shown: list[tuple[str, str]] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda parent, title, text, *args, **kwargs: shown.append((title, text)))
+    window.show_history()
+    assert shown and shown[0][0] == "本地历史不可用"
