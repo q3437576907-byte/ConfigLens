@@ -161,6 +161,11 @@ class MainWindow(QMainWindow):
         except HistoryUnavailableError:
             return Path(tempfile.gettempdir()) / "ConfigLens"
 
+    def _show_transient_status(self, message: str, timeout: int = 0) -> None:
+        """Show an action result without the pending syntax timer overwriting it immediately."""
+        self._status_timer.stop()
+        self.statusBar().showMessage(message, timeout)
+
     def _show_startup_status(self) -> None:
         if self.history is None:
             self.statusBar().showMessage(f"就绪 · 本地历史记录不可用：{self.history_error or '数据目录无法写入'}")
@@ -270,7 +275,7 @@ class MainWindow(QMainWindow):
             return
         self.editor.setPlainText(text)
         self._set_current_path(path)
-        self.statusBar().showMessage(f"已打开本地文件：{path.name}", 5000)
+        self._show_transient_status(f"已打开本地文件：{path.name}", 5000)
 
     def save_as(self) -> None:
         suggested = str(self.current_path) if self.current_path else str(Path.home() / "config.json")
@@ -292,14 +297,14 @@ class MainWindow(QMainWindow):
             format_name = format_for_path(path)
         except ValueError:
             QMessageBox.critical(self, "不支持的格式", "文件尚未保存。仅支持 .json、.yaml、.yml 或 .toml 配置文件。")
-            self.statusBar().showMessage("保存失败 · 不支持的文件格式")
+            self._show_transient_status("保存失败 · 不支持的文件格式")
             return False
         try:
             text = self.editor.toPlainText()
             validate_config(text, format_name)
         except Exception as exc:
             QMessageBox.critical(self, "语法检查失败", f"文件尚未保存。请先修正配置语法。\n\n{exc}")
-            self.statusBar().showMessage("语法错误 · 文件未保存")
+            self._show_transient_status("语法错误 · 文件未保存")
             return False
         try:
             atomic_write_text(path, text)
@@ -318,7 +323,7 @@ class MainWindow(QMainWindow):
             except (OSError, sqlite3.Error) as exc:
                 message = f"文件已保存，但本地历史写入失败：{exc}"
                 QMessageBox.warning(self, "历史记录不可用", message)
-        self.statusBar().showMessage(message, 7000)
+        self._show_transient_status(message, 7000)
         return True
 
     def validate_current(self) -> bool:
@@ -342,7 +347,7 @@ class MainWindow(QMainWindow):
         try:
             self.editor.setPlainText(format_json(self.editor.toPlainText()))
             self.editor.document().setModified(True)
-            self.statusBar().showMessage("JSON 已格式化；保存前仍会检查语法。")
+            self._show_transient_status("JSON 已格式化；保存前仍会检查语法。")
         except Exception as exc:
             QMessageBox.critical(self, "JSON 格式化失败", str(exc))
 
@@ -394,7 +399,7 @@ class MainWindow(QMainWindow):
                 message = f"已恢复历史版本；当前文件备份：{backup}"
             else:
                 message = "已恢复历史版本；原文件此前不存在，未创建备份。"
-            self.statusBar().showMessage(message, 9000)
+            self._show_transient_status(message, 9000)
         except (KeyError, OSError, UnicodeError, sqlite3.Error) as exc:
             QMessageBox.critical(self, "恢复失败", str(exc))
 
@@ -458,7 +463,7 @@ class MainWindow(QMainWindow):
             return
         self.editor.setPlainText(formatted)
         self.editor.document().setModified(True)
-        self.statusBar().showMessage("JSON Tools 已更新编辑区；请确认后保存。", 6000)
+        self._show_transient_status("JSON Tools 已更新编辑区；请确认后保存。", 6000)
 
     def _scan_secrets(self) -> None:
         result = self._invoke_current("secret-scanner", "scan", {"text": self.editor.toPlainText()})
@@ -553,7 +558,7 @@ class MainWindow(QMainWindow):
                 self.history.record(target_path, converted_text, source=f"plugin:config-converter:{source_format}")
             except Exception as exc:
                 QMessageBox.warning(self, "本地历史不可用", f"转换文件已保存，但历史记录失败：{exc}")
-        self.statusBar().showMessage(f"已将 {source_format.upper()} 转换并保存为 {target_format.upper()}。", 7000)
+        self._show_transient_status(f"已将 {source_format.upper()} 转换并保存为 {target_format.upper()}。", 7000)
 
     def show_about(self) -> None:
         QMessageBox.about(

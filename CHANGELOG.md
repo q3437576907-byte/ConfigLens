@@ -8,6 +8,7 @@
 - A corrupted or unreadable history database now shows a readable error dialog instead of raising an uncaught exception, and restoring a version of a deleted file no longer reports a nonexistent backup path.
 - Config Converter and JSON Tools now report invalid source configuration in Chinese instead of generic English worker errors; plugin lifecycle and permission errors are localized in the UI.
 - The frozen portable build starts its file browser in the portable program folder instead of the internal `_internal` bundle directory.
+- Open, save, format, restore, and conversion status messages remain visible instead of being overwritten by the delayed syntax check.
 - README and installation notes now document the data-directory fallback behavior.
 
 ## 0.1.1 — 2026-12-24

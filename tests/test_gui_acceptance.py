@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from configlens.database.history import HistoryStore
@@ -196,3 +197,18 @@ def test_frozen_window_browses_program_folder_not_internal_bundle(qtbot, monkeyp
     assert window.project_root == portable.resolve()
     assert window.folder_label.text() == str(portable.resolve())
     assert window.plugins.official_dir == (bundle / "official_plugins").resolve()
+
+
+def test_open_and_save_status_messages_are_not_overwritten_by_syntax_timer(qtbot, monkeypatch, tmp_path) -> None:
+    window = make_window(qtbot, monkeypatch, tmp_path)
+    document = tmp_path / "settings.json"
+    document.write_text('{"ok": true}\n', encoding="utf-8")
+
+    window._open_path(document)
+    QTest.qWait(350)
+    assert "已打开本地文件" in window.statusBar().currentMessage()
+
+    window.editor.setPlainText('{"ok": false}\n')
+    assert window.save_file() is True
+    QTest.qWait(350)
+    assert "已保存并记录本地版本" in window.statusBar().currentMessage()
