@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $distRoot = Join-Path $projectRoot "dist"
 $portableDirectory = Join-Path $distRoot "ConfigLens-Portable"
-$archive = Join-Path $distRoot "ConfigLens-0.1.0-windows-x64-portable.zip"
+$archive = Join-Path $distRoot "ConfigLens-0.1.1-windows-x64-portable.zip"
 $checksum = "$archive.sha256"
 
 if (-not (Test-Path -LiteralPath (Join-Path $portableDirectory "ConfigLens.exe") -PathType Leaf)) {
