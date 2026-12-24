@@ -370,7 +370,11 @@ class MainWindow(QMainWindow):
         if self.current_path is None:
             QMessageBox.information(self, "尚未打开文件", "请先打开要查看历史的配置文件。")
             return
-        dialog = HistoryDialog(self.history, self.current_path, self)
+        try:
+            dialog = HistoryDialog(self.history, self.current_path, self)
+        except (OSError, sqlite3.Error) as exc:
+            QMessageBox.critical(self, "无法读取版本历史", f"本地历史记录暂时无法读取：\n{exc}")
+            return
         if dialog.exec() != HistoryDialog.DialogCode.Accepted or dialog.selected_version_id is None:
             return
         answer = QMessageBox.question(
@@ -385,7 +389,11 @@ class MainWindow(QMainWindow):
             self.editor.setPlainText(self.current_path.read_text(encoding="utf-8"))
             self._last_saved_text = self.editor.toPlainText()
             self.editor.document().setModified(False)
-            self.statusBar().showMessage(f"已恢复历史版本；当前文件备份：{backup}", 9000)
+            if backup is not None:
+                message = f"已恢复历史版本；当前文件备份：{backup}"
+            else:
+                message = "已恢复历史版本；原文件此前不存在，未创建备份。"
+            self.statusBar().showMessage(message, 9000)
         except (KeyError, OSError, UnicodeError, sqlite3.Error) as exc:
             QMessageBox.critical(self, "恢复失败", str(exc))
 

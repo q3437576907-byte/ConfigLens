@@ -195,16 +195,18 @@ class HistoryStore:
             raise KeyError(f"Version {version_id} was not found")
         return Version(int(row["id"]), row["file_path"], row["content"], row["saved_at"], row["source"])
 
-    def restore(self, version_id: int) -> Path:
+    def restore(self, version_id: int) -> Path | None:
         """Back up current file bytes, atomically restore a snapshot, and record the result."""
         version = self.get_version(version_id)
         target = Path(version.file_path)
         if target.exists():
             timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            backup = target.with_name(f"{target.name}.configlens-backup-{timestamp}")
+            backup: Path | None = target.with_name(
+                f"{target.name}.configlens-backup-{timestamp}"
+            )
             shutil.copy2(target, backup)
         else:
-            backup = target.with_name(f"{target.name}.configlens-backup-missing")
+            backup = None
         atomic_write_text(target, version.content)
         self.record(target, version.content, source=f"restore:{version.id}")
         return backup

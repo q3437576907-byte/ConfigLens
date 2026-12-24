@@ -22,6 +22,22 @@ def test_atomic_save_and_history_restore_make_backup(tmp_path) -> None:
     assert store.list_versions(document)[0].source == f"restore:{first_id}"
 
 
+def test_restore_recreates_missing_file_without_claiming_backup(tmp_path) -> None:
+    document = tmp_path / "settings.json"
+    database = tmp_path / "history.sqlite3"
+    store = HistoryStore(database)
+
+    document.write_text('{"version": 1}\n', encoding="utf-8")
+    version_id = store.record(document, document.read_text(encoding="utf-8"))
+    document.unlink()
+
+    backup = store.restore(version_id)
+
+    assert backup is None
+    assert document.read_text(encoding="utf-8") == '{"version": 1}\n'
+    assert not list(tmp_path.glob("*backup-missing"))
+
+
 def test_atomic_write_replaces_existing_text(tmp_path) -> None:
     target = tmp_path / "item.yaml"
     target.write_text("old: true\n", encoding="utf-8")
