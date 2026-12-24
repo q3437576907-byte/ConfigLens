@@ -25,7 +25,7 @@ If the Python launcher is unavailable, create the virtual environment with an in
 python -m configlens
 ```
 
-The left pane browses local files and the main pane edits them. Saving validates the document and uses atomic replacement. Saved versions are stored in a local SQLite database under `%LOCALAPPDATA%\ConfigLens`.
+The left pane browses local files and the main pane edits them. Saving validates the document and uses atomic replacement. Saved versions are stored in a local SQLite database under `%LOCALAPPDATA%\ConfigLens`; if that folder cannot be written, ConfigLens falls back to `ConfigLens-data` next to the program and then `%TEMP%\ConfigLens`, and the status bar shows the directory in use.
 
 ## Run checks
 
@@ -49,7 +49,7 @@ Build it with:
 .\scripts\build_portable.ps1
 ```
 
-The portable folder can be copied and launched from another directory. User data stays in `%LOCALAPPDATA%\ConfigLens`, outside the portable folder. Create a release ZIP and SHA256 sidecar after testing with:
+The portable folder can be copied and launched from another directory. User data is stored in `%LOCALAPPDATA%\ConfigLens`, outside the portable folder; when that location is not writable, the fallback locations described above are used. Create a release ZIP and SHA256 sidecar after testing with:
 
 ```powershell
 .\scripts\make_release_archive.ps1

@@ -6,7 +6,7 @@
 2. Run `ConfigLens.exe` from the extracted `ConfigLens-Portable` folder. Python is not required.
 3. The application can be launched with any current working directory. The plugin worker executable must remain beside `ConfigLens.exe`.
 
-Config files are saved to the locations the user chooses. SQLite history, plugin state, installed community plugins, and host-side plugin logs are stored separately under `%LOCALAPPDATA%\ConfigLens`; they are not written into the portable folder.
+Config files are saved to the locations the user chooses. SQLite history, plugin state, installed community plugins, and host-side plugin logs are stored separately under `%LOCALAPPDATA%\ConfigLens`; they are not written into the portable folder. If `%LOCALAPPDATA%\ConfigLens` cannot be written, ConfigLens falls back to `ConfigLens-data` next to the program and then `%TEMP%\ConfigLens`, and the status bar reports the directory in use.
 
 ## Per-user installer
 

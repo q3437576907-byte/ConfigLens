@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Failed Save As or first-save attempts no longer switch the active document path before validation and the atomic write succeed.
+- A corrupted or unreadable history database now shows a readable error dialog instead of raising an uncaught exception, and restoring a version of a deleted file no longer reports a nonexistent backup path.
+- Config Converter and JSON Tools now report invalid source configuration in Chinese instead of generic English worker errors; plugin lifecycle and permission errors are localized in the UI.
+- The frozen portable build starts its file browser in the portable program folder instead of the internal `_internal` bundle directory.
+- README and installation notes now document the data-directory fallback behavior.
+
 ## 0.1.1 — 2026-12-24
 
 ### Fixed
