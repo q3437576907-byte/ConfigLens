@@ -2,7 +2,7 @@
 
 ## Portable folder
 
-1. Extract `ConfigLens-0.1.1-windows-x64-portable.zip` to a folder you can write to, such as a folder under Downloads or Documents.
+1. Extract `ConfigLens-0.1.2-windows-x64-portable.zip` to a folder you can write to, such as a folder under Downloads or Documents.
 2. Run `ConfigLens.exe` from the extracted `ConfigLens-Portable` folder. Python is not required.
 3. The application can be launched with any current working directory. The plugin worker executable must remain beside `ConfigLens.exe`.
 
@@ -14,7 +14,7 @@ The source installer is `installer/ConfigLens.iss`. It requires Inno Setup 6 to 
 
 Uninstall removes application files from the chosen install folder. It does not remove `%LOCALAPPDATA%\ConfigLens`, which contains user history, plugin state, and installed community plugins. Review and back up that data separately if you want to remove it manually.
 
-The 0.1.1 installer, `ConfigLens-0.1.1-windows-x64-Setup.exe`, was compiled with Inno Setup 6.7.3 and passed silent per-user install, bundled plugin-worker and silent uninstall tests; see the [0.1.1 release notes](RELEASE_NOTES-0.1.1.md) for versions and checksums. The installed application has passed an isolated first-launch check: its main window opened and closed normally, and the existing user data directory remained unchanged. This check did not cover GUI feature interactions. The installer has not been tested on a clean machine or a separate Windows user account. The installer is not code-signed, and ConfigLens does not claim Microsoft certification.
+The 0.1.2 installer, `ConfigLens-0.1.2-windows-x64-Setup.exe`, was compiled with Inno Setup 6.7.3 and passed silent per-user install, bundled plugin-worker and silent uninstall tests; see the [0.1.2 release notes](RELEASE_NOTES-0.1.2.md) for versions and checksums. The installed application has passed an isolated first-launch check: its main window opened and closed normally, and the existing user data directory remained unchanged. This check did not cover GUI feature interactions. The installer has not been tested on a clean machine or a separate Windows user account. The installer is not code-signed, and ConfigLens does not claim Microsoft certification.
 
 ## Build from source
 

@@ -13,8 +13,17 @@ if (Test-Path -LiteralPath $portableDirectory) {
     throw "Portable output already exists. Move it aside or review it before rebuilding: $portableDirectory"
 }
 
-$probe = 'import json,platform,struct,sys,PyInstaller; print(json.dumps({"version":list(sys.version_info[:3]),"bits":struct.calcsize("P")*8,"venv":sys.prefix != sys.base_prefix,"pyinstaller":PyInstaller.__version__}))'
-$probeText = & $pythonPath -c $probe
+$probe = @'
+import json,platform,struct,sys,PyInstaller
+print(json.dumps({"version":list(sys.version_info[:3]),"bits":struct.calcsize("P")*8,"venv":sys.prefix != sys.base_prefix,"pyinstaller":PyInstaller.__version__}))
+'@
+$probeFile = Join-Path ([IO.Path]::GetTempPath()) ("configlens-probe-" + [guid]::NewGuid().ToString("N") + ".py")
+try {
+    [IO.File]::WriteAllText($probeFile, $probe, [Text.UTF8Encoding]::new($false))
+    $probeText = & $pythonPath $probeFile
+} finally {
+    if (Test-Path -LiteralPath $probeFile) { [IO.File]::Delete($probeFile) }
+}
 if ($LASTEXITCODE -ne 0) { throw "Could not inspect the selected Python environment: $pythonPath" }
 $environment = $probeText | ConvertFrom-Json
 if (-not $environment.venv) { throw "The build interpreter must be a virtual environment. System Python is not accepted: $pythonPath" }

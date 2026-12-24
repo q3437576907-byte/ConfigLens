@@ -1,6 +1,6 @@
 # ConfigLens
 
-ConfigLens 0.1.1 is a free, offline-first Windows desktop application for editing and checking local JSON, YAML, and TOML configuration files. It does not need an account, server, or API.
+ConfigLens 0.1.2 is a free, offline-first Windows desktop application for editing and checking local JSON, YAML, and TOML configuration files. It does not need an account, server, or API.
 
 ## Requirements
 
@@ -59,7 +59,7 @@ The portable folder can be copied and launched from another directory. User data
 
 The Inno Setup source is `installer/ConfigLens.iss`. It is configured for a per-user installation, optional desktop and Start Menu shortcuts, and leaves `%LOCALAPPDATA%\ConfigLens` untouched on uninstall. Compile it with Inno Setup after building and testing the portable folder.
 
-The 0.1.1 installer, `ConfigLens-0.1.1-windows-x64-Setup.exe`, has been compiled and passed silent per-user install, bundled plugin-worker and silent uninstall tests; checksums and test notes are in the [0.1.1 release notes](docs/RELEASE_NOTES-0.1.1.md). The installed application's first graphical launch was verified in an isolated environment: the main window opened and closed normally, and the real user data directory remained unchanged. This was a startup-only check; GUI feature interactions and testing on a clean machine or separate Windows user account have not been verified.
+The 0.1.2 installer, `ConfigLens-0.1.2-windows-x64-Setup.exe`, has been compiled and passed silent per-user install, bundled plugin-worker and silent uninstall tests; checksums and test notes are in the [0.1.2 release notes](docs/RELEASE_NOTES-0.1.2.md). The installed application's first graphical launch was verified in an isolated environment: the main window opened and closed normally, and the real user data directory remained unchanged. This was a startup-only check; GUI feature interactions and testing on a clean machine or separate Windows user account have not been verified.
 
 ## Plugin execution and security
 

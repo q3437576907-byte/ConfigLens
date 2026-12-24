@@ -13,9 +13,9 @@ ConfigLens application source is distributed under the MIT License in `LICENSE`.
 - **PyInstaller**: GPLv2-or-later with the PyInstaller bootloader exception that permits distribution of applications built with it. It is a build tool; the application does not expose PyInstaller as a runtime feature.
 - **pytest and pytest-qt**: test-only dependencies and are not included in the portable application.
 
-## Versions used for the 0.1.1 Windows build
+## Versions used for the 0.1.2 Windows build
 
-The 0.1.1 Windows x64 portable build and installer were produced from the project virtual environment on Windows 11 x64 with the following packages:
+The 0.1.2 Windows x64 portable build and installer were produced from the project virtual environment on Windows 11 x64 with the following packages:
 
 | Component | Version | Role |
 | --- | --- | --- |

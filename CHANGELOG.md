@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 — 2026-12-24
 
 ### Fixed
 
@@ -11,6 +11,7 @@
 - The frozen portable build starts its file browser in the portable program folder instead of the internal `_internal` bundle directory.
 - Open, save, format, restore, and conversion status messages remain visible instead of being overwritten by the delayed syntax check.
 - README and installation notes now document the data-directory fallback behavior.
+- The portable build script now works with Windows PowerShell 5.1 as well as PowerShell 7: the Python environment probe runs from a temporary script instead of an inline `-c` string whose quotes could be stripped.
 
 ## 0.1.1 — 2026-12-24
 
