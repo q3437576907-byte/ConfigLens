@@ -7,9 +7,25 @@ import tempfile
 import traceback
 from pathlib import Path
 
+from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from configlens.ui.main_window import MainWindow
+
+
+def _install_chinese_translations(app: QApplication) -> None:
+    """Load Qt's built-in Simplified Chinese strings so standard buttons (OK/Yes/No) are not English."""
+    translator = QTranslator(app)
+    candidates = [QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)]
+    if not getattr(sys, "frozen", False):
+        import PySide6
+
+        candidates.append(str(Path(PySide6.__file__).resolve().parent / "translations"))
+    for folder in candidates:
+        if folder and translator.load(QLocale("zh_CN"), "qtbase", "_", folder):
+            app.installTranslator(translator)
+            app._qt_translator = translator  # keep a Python reference alive for the app lifetime
+            return
 
 
 def _report_startup_failure(exc: BaseException) -> None:
@@ -39,6 +55,7 @@ def main() -> int:
     app.setApplicationName("ConfigLens")
     app.setOrganizationName("ConfigLens")
     app.setStyle("Fusion")
+    _install_chinese_translations(app)
     try:
         window = MainWindow()
     except Exception as exc:  # keep a readable error on screen instead of an unhandled exception

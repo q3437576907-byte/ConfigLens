@@ -23,3 +23,4 @@
 - Startup failures now show a readable dialog with the error and a log file path instead of an unhandled exception window.
 - An empty, damaged, or replaced SQLite history database is re-initialized automatically; connections are always closed, and save/convert keep working with a clear notice if history is unavailable.
 - Replaced two leftover Traditional Chinese UI strings with Simplified Chinese.
+- Loaded Qt's built-in Simplified Chinese translations so standard dialog buttons show 保存/取消/丢弃/是/否 instead of English Save/Cancel/Discard/Yes/No.
