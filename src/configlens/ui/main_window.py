@@ -63,12 +63,13 @@ class MainWindow(QMainWindow):
         except (HistoryUnavailableError, OSError, sqlite3.Error) as exc:
             self.history_error = str(exc)
         if getattr(sys, "frozen", False):
-            self.project_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+            bundle_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+            self.project_root = Path(sys.executable).resolve().parent
             data_dir = self._safe_data_dir()
             self.plugins = PluginManager(
                 data_dir / "plugins",
                 state_path=data_dir / "plugin_state.json",
-                official_dir=self.project_root / "official_plugins",
+                official_dir=bundle_root / "official_plugins",
             )
             plugin_log_dir = data_dir / "plugin_logs"
         else:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox
@@ -170,3 +171,28 @@ def test_disabled_plugin_error_is_localized(qtbot, monkeypatch, tmp_path) -> Non
     assert shown and shown[0][0] == "插件操作失败"
     assert "停用" in shown[0][1]
     assert "Enable this plugin" not in shown[0][1]
+
+
+def test_frozen_window_browses_program_folder_not_internal_bundle(qtbot, monkeypatch, tmp_path) -> None:
+    portable = tmp_path / "ConfigLens-Portable"
+    portable.mkdir()
+    bundle = portable / "_internal"
+    (bundle / "official_plugins").mkdir(parents=True)
+    fake_exe = portable / "ConfigLens.exe"
+    fake_exe.write_bytes(b"")
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+    monkeypatch.setattr(sys, "executable", str(fake_exe))
+    monkeypatch.setattr(MainWindow, "_safe_data_dir", staticmethod(lambda: data_dir))
+    monkeypatch.setattr(main_window_module, "HistoryStore", lambda: HistoryStore(tmp_path / "history.sqlite3"))
+
+    window = MainWindow()
+    monkeypatch.setattr(window, "_confirm_discard_changes", lambda: True)
+    qtbot.addWidget(window)
+
+    assert window.project_root == portable.resolve()
+    assert window.folder_label.text() == str(portable.resolve())
+    assert window.plugins.official_dir == (bundle / "official_plugins").resolve()
