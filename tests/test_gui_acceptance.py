@@ -134,6 +134,8 @@ def test_json_tools_format_invalid_json_shows_chinese_warning(qtbot, monkeypatch
 
     assert shown and shown[0][0] == "JSON 无效"
     assert "Traceback" not in shown[0][1]
+    assert "JSON 语法错误" in shown[0][1]
+    assert "Expecting" not in shown[0][1]
     assert window.editor.toPlainText() == "{broken"
 
 

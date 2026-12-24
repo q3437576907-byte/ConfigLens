@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from configlens import __version__
-from configlens.core.formats import format_for_path, format_json, validate_config
+from configlens.core.formats import describe_syntax_error, format_for_path, format_json, validate_config
 from configlens.core.storage import atomic_write_text
 from configlens.database.history import (
     HistoryStore,
@@ -303,7 +303,7 @@ class MainWindow(QMainWindow):
             text = self.editor.toPlainText()
             validate_config(text, format_name)
         except Exception as exc:
-            QMessageBox.critical(self, "语法检查失败", f"文件尚未保存。请先修正配置语法。\n\n{exc}")
+            QMessageBox.critical(self, "语法检查失败", f"文件尚未保存。请先修正配置语法。\n\n{describe_syntax_error(exc, format_name)}")
             self._show_transient_status("语法错误 · 文件未保存")
             return False
         try:
@@ -330,10 +330,11 @@ class MainWindow(QMainWindow):
         if self.current_path is None:
             QMessageBox.information(self, "尚未打开文件", "请先打开一个 JSON、YAML 或 TOML 文件。")
             return False
+        format_name = format_for_path(self.current_path)
         try:
-            validate_config(self.editor.toPlainText(), format_for_path(self.current_path))
+            validate_config(self.editor.toPlainText(), format_name)
         except Exception as exc:
-            QMessageBox.critical(self, "语法无效", str(exc))
+            QMessageBox.critical(self, "语法无效", describe_syntax_error(exc, format_name))
             self.statusBar().showMessage("语法无效")
             return False
         QMessageBox.information(self, "语法有效", "配置语法检查通过。")
@@ -349,7 +350,7 @@ class MainWindow(QMainWindow):
             self.editor.document().setModified(True)
             self._show_transient_status("JSON 已格式化；保存前仍会检查语法。")
         except Exception as exc:
-            QMessageBox.critical(self, "JSON 格式化失败", str(exc))
+            QMessageBox.critical(self, "JSON 格式化失败", describe_syntax_error(exc, "json"))
 
     def compare_files(self) -> None:
         first_default = str(self.current_path) if self.current_path else str(Path.home())
@@ -440,22 +441,27 @@ class MainWindow(QMainWindow):
             try:
                 validate_config(self.editor.toPlainText(), "json")
             except Exception as exc:
-                QMessageBox.warning(self, "JSON 无效", f"当前内容不是有效的 JSON，请先修正语法。\n\n{exc}")
+                QMessageBox.warning(self, "JSON 无效", f"当前内容不是有效的 JSON，请先修正语法。\n\n{describe_syntax_error(exc, 'json')}")
                 return
         result = self._invoke_current("json-tools", feature_id, {"text": self.editor.toPlainText()})
         if not isinstance(result, dict):
             return
         error = result.get("error")
         if isinstance(error, str):
-            QMessageBox.warning(self, "JSON 无效", f"当前内容不是有效的 JSON，请先修正语法。\n\n{error}")
+            QMessageBox.warning(self, "JSON 无效", "当前内容不是有效的 JSON，请先修正语法。")
             return
         if feature_id == "validate":
             valid = bool(result.get("valid"))
-            message = result.get("message")
             if valid:
                 QMessageBox.information(self, "JSON 有效", "JSON 语法检查通过。")
             else:
-                QMessageBox.warning(self, "JSON 无效", str(message or "JSON 语法错误。"))
+                try:
+                    validate_config(self.editor.toPlainText(), "json")
+                except Exception as exc:
+                    detail = describe_syntax_error(exc, "json")
+                else:
+                    detail = "JSON 语法错误。"
+                QMessageBox.warning(self, "JSON 无效", detail)
             return
         formatted = result.get("text")
         if not isinstance(formatted, str):
@@ -497,7 +503,7 @@ class MainWindow(QMainWindow):
         try:
             validate_config(self.editor.toPlainText(), source_format)
         except Exception as exc:
-            QMessageBox.warning(self, "无法转换", f"当前配置存在语法错误，请先修正后再转换。\n\n{exc}")
+            QMessageBox.warning(self, "无法转换", f"当前配置存在语法错误，请先修正后再转换。\n\n{describe_syntax_error(exc, source_format)}")
             return
         target_format, accepted = QInputDialog.getItem(
             self,
@@ -577,10 +583,11 @@ class MainWindow(QMainWindow):
         if self.current_path is None:
             self._show_startup_status()
             return
+        format_name = format_for_path(self.current_path)
         try:
-            validate_config(self.editor.toPlainText(), format_for_path(self.current_path))
+            validate_config(self.editor.toPlainText(), format_name)
         except Exception as exc:
-            self.statusBar().showMessage(f"语法无效 · {exc}")
+            self.statusBar().showMessage(f"语法无效 · {describe_syntax_error(exc, format_name)}")
         else:
             self.statusBar().showMessage("语法有效")
 

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from configlens.core.formats import format_json, parse_config, validate_config
+from configlens.core.formats import describe_syntax_error, format_json, parse_config, validate_config
 
 
 def test_json_parse_and_validation() -> None:
@@ -34,3 +34,20 @@ def test_json_format_is_indented_and_valid() -> None:
 def test_standard_json_rejects_nan() -> None:
     with pytest.raises(ValueError):
         validate_config('{"value":NaN}', "json")
+
+
+@pytest.mark.parametrize(
+    ("format_name", "text", "prefix"),
+    [
+        ("json", '{"valid":}', "JSON 语法错误"),
+        ("yaml", "a: [1,", "YAML 语法错误"),
+        ("toml", "a = ", "TOML 语法错误"),
+    ],
+)
+def test_syntax_errors_are_described_in_chinese_without_traceback(format_name: str, text: str, prefix: str) -> None:
+    with pytest.raises(Exception) as error:
+        validate_config(text, format_name)
+    message = describe_syntax_error(error.value, format_name)
+    assert message.startswith(prefix)
+    assert "Traceback" not in message
+    assert "Expecting" not in message and "line " not in message

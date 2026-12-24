@@ -7,6 +7,7 @@
 - Failed Save As or first-save attempts no longer switch the active document path before validation and the atomic write succeed.
 - A corrupted or unreadable history database now shows a readable error dialog instead of raising an uncaught exception, and restoring a version of a deleted file no longer reports a nonexistent backup path.
 - Config Converter and JSON Tools now report invalid source configuration in Chinese instead of generic English worker errors; plugin lifecycle and permission errors are localized in the UI.
+- JSON, YAML, and TOML syntax errors are shown as concise Chinese location messages instead of raw English parser exceptions.
 - The frozen portable build starts its file browser in the portable program folder instead of the internal `_internal` bundle directory.
 - Open, save, format, restore, and conversion status messages remain visible instead of being overwritten by the delayed syntax check.
 - README and installation notes now document the data-directory fallback behavior.
