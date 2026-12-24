@@ -275,8 +275,7 @@ class MainWindow(QMainWindow):
         suggested = str(self.current_path) if self.current_path else str(Path.home() / "config.json")
         filename, _ = QFileDialog.getSaveFileName(self, "另存为", suggested, FILE_FILTER)
         if filename:
-            self.current_path = Path(filename)
-            self.save_file()
+            self._save_to_path(Path(filename))
 
     def save_file(self) -> bool:
         if self.current_path is None:
@@ -284,10 +283,17 @@ class MainWindow(QMainWindow):
             filename, _ = QFileDialog.getSaveFileName(self, "保存配置文件", suggested, FILE_FILTER)
             if not filename:
                 return False
-            self.current_path = Path(filename)
-        path = self.current_path
+            return self._save_to_path(Path(filename))
+        return self._save_to_path(self.current_path)
+
+    def _save_to_path(self, path: Path) -> bool:
         try:
             format_name = format_for_path(path)
+        except ValueError:
+            QMessageBox.critical(self, "不支持的格式", "文件尚未保存。仅支持 .json、.yaml、.yml 或 .toml 配置文件。")
+            self.statusBar().showMessage("保存失败 · 不支持的文件格式")
+            return False
+        try:
             text = self.editor.toPlainText()
             validate_config(text, format_name)
         except Exception as exc:
@@ -299,6 +305,7 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             QMessageBox.critical(self, "保存失败", f"文件未能保存：\n{exc}")
             return False
+        # Only switch the active document after validation and the atomic write both succeed.
         self._set_current_path(path)
         if self.history is None:
             message = f"已保存：{path.name}（本地历史记录不可用：{self.history_error or '数据目录无法写入'}）"
