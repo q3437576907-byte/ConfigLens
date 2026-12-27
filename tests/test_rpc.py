@@ -97,6 +97,26 @@ def test_rpc_normal_call_and_separate_redacted_logs(tmp_path) -> None:
     assert "hello" not in logs
 
 
+def test_plugin_log_rotates_and_keeps_backup_count(tmp_path, monkeypatch) -> None:
+    from configlens.plugins import rpc_client
+
+    monkeypatch.setattr(rpc_client, "LOG_MAX_BYTES", 256)
+    monkeypatch.setattr(rpc_client, "LOG_BACKUP_COUNT", 2)
+    root = write_worker_plugin(tmp_path / "rpc-test")
+    session = worker_session(root, tmp_path)
+    for index in range(80):
+        session._log(f"event-{index:03d}-" + "x" * 30)
+    for handler in session._logger.handlers:
+        handler.close()
+    log_dir = tmp_path / "plugin-logs"
+    current = log_dir / "rpc-test.log"
+    assert current.is_file()
+    assert current.stat().st_size <= 256 + 128
+    assert (log_dir / "rpc-test.log.1").is_file()
+    assert (log_dir / "rpc-test.log.2").is_file()
+    assert not (log_dir / "rpc-test.log.3").exists()
+
+
 def test_unauthorized_rpc_method_is_rejected_by_server_and_client(tmp_path) -> None:
     root = write_worker_plugin(tmp_path / "rpc-test")
     server = PluginRPCServer(object(), json.loads((root / "manifest.json").read_text(encoding="utf-8")))

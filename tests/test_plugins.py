@@ -85,6 +85,27 @@ def test_zip_install_is_disabled_by_default(tmp_path) -> None:
     assert not installed.enabled
 
 
+def test_zip_forged_small_size_header_is_rejected(tmp_path) -> None:
+    import struct
+
+    archive_path = tmp_path / "forged.zip"
+    with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("zip-plugin/manifest.json", "{}")
+        archive.writestr("zip-plugin/payload.bin", b"A" * 4096)
+    raw = bytearray(archive_path.read_bytes())
+    # Lie about the uncompressed size in both the central directory and the local header.
+    central = raw.find(b"PK\x01\x02")
+    raw[central + 24:central + 28] = struct.pack("<I", 16)
+    local = raw.find(b"PK\x03\x04")
+    raw[local + 22:local + 26] = struct.pack("<I", 16)
+    archive_path.write_bytes(bytes(raw))
+
+    manager = PluginManager(tmp_path / "plugins")
+    with pytest.raises(PluginError):
+        manager.install_zip(archive_path)
+    assert manager.list_plugins() == []
+
+
 def test_plugin_manager_does_not_execute_entry(tmp_path) -> None:
     source = tmp_path / "source"
     make_plugin(source, "not-run")

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.3 — 2026-12-27
+
+### Added
+
+- The editor now shows a line-number gutter and basic JSON/YAML/TOML syntax highlighting.
+- Opening files larger than 5 MB asks for confirmation; non-UTF-8 files (GBK/ANSI or UTF-16) are rejected with a readable message instead of crashing or showing mojibake.
+
+### Fixed
+
+- Open, save, Save As, and history restore preserve the file's original line-ending style (CRLF or LF) and UTF-8 BOM.
+- If the open file is changed, deleted, or moved by another program, the status bar reports it and saving asks before overwriting the external change.
+- A corrupt history database is moved aside as `history.sqlite3.corrupt-<timestamp>` and rebuilt automatically; transient SQLite errors such as locks are no longer mistaken for corruption.
+- Plugin calls run on a background thread, keeping the window responsive; the editor is read-only while a plugin runs, and closing the window waits briefly for a running plugin to finish.
+- Host-side plugin logs now rotate (512 KB per file, 3 backups).
+- ZIP plugin installation streams members in chunks and verifies the real byte count, rejecting archives whose forged size header would bypass the file-size limit.
+- File and folder dialogs remember the last used directory.
+- In portable/fallback data-directory modes, plugin data now stays beside the history database that was actually opened.
+- Saving now retries briefly when Windows transiently denies the atomic replace (for example while a scanner holds the file open).
+- The installer architecture check now uses `x64compatible`.
+
+### Removed
+
+- The unused `configlens.rpc` placeholder package.
+
 ## 0.1.2 — 2026-12-24
 
 ### Fixed

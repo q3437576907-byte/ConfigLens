@@ -1,4 +1,4 @@
-#define AppVersion "0.1.2"
+#define AppVersion "0.1.3"
 
 [Setup]
 AppId={{A8B5E5D1-7A8F-49AF-B4B2-2BB4F5E83010}
@@ -11,7 +11,7 @@ UninstallDisplayName=ConfigLens {#AppVersion}
 UninstallDisplayIcon={app}\ConfigLens.exe
 OutputDir=..\dist
 OutputBaseFilename=ConfigLens-{#AppVersion}-windows-x64-Setup
-ArchitecturesAllowed=x64
+ArchitecturesAllowed=x64compatible
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 Uninstallable=yes

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import logging.handlers
 import os
 import queue
 import subprocess
@@ -15,6 +16,9 @@ from typing import Any
 
 from configlens.plugins.api import API_VERSION, JSON_RPC_VERSION, MAX_MESSAGE_BYTES
 from configlens.plugins.rpc import ALLOWED_METHODS, METHOD_SHUTDOWN
+
+LOG_MAX_BYTES = 512 * 1024
+LOG_BACKUP_COUNT = 3
 
 
 class PluginRPCError(RuntimeError):
@@ -63,7 +67,12 @@ class PluginRPCSession:
         logger.propagate = False
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)
-            handler = logging.FileHandler(self.log_dir / f"{self.plugin_id}.log", encoding="utf-8")
+            handler = logging.handlers.RotatingFileHandler(
+                self.log_dir / f"{self.plugin_id}.log",
+                maxBytes=LOG_MAX_BYTES,
+                backupCount=LOG_BACKUP_COUNT,
+                encoding="utf-8",
+            )
             handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
             logger.addHandler(handler)
         except OSError:

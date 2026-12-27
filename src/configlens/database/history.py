@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import os
 import shutil
 import sqlite3
@@ -13,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from configlens.core.storage import atomic_write_text
+from configlens.core.storage import DEFAULT_NEWLINE, atomic_write_text, detect_newline_style
 
 APP_DIR_NAME = "ConfigLens"
 SCHEMA_STATEMENTS = (
@@ -101,11 +102,21 @@ def resolve_data_dir() -> Path:
     )
 
 
+CORRUPTION_ERROR_MARKERS = ("not a database", "malformed", "corrupt", "encrypted")
+
+
+def _is_corruption_error(exc: sqlite3.DatabaseError) -> bool:
+    """Return True only for unreadable database images, never for transient errors such as locks."""
+    message = str(exc).lower()
+    return any(marker in message for marker in CORRUPTION_ERROR_MARKERS)
+
+
 class HistoryStore:
     """Store saved text snapshots in a local SQLite database."""
 
     def __init__(self, database_path: str | Path | None = None) -> None:
         self.fallback_reason: str | None = None
+        self.corrupt_backup_path: Path | None = None
         if database_path is not None:
             self.database_path = Path(database_path)
             self._prepare_database()
@@ -140,8 +151,7 @@ class HistoryStore:
         finally:
             connection.close()
 
-    def _prepare_database(self) -> None:
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+    def _create_schema(self) -> None:
         with self._transaction() as connection:
             for statement in SCHEMA_STATEMENTS:
                 connection.execute(statement)
@@ -151,14 +161,48 @@ class HistoryStore:
             if row is None:
                 raise sqlite3.OperationalError("history table could not be created")
 
+    def _quarantine_corrupt_database(self) -> Path | None:
+        """Move an unreadable database aside (keeping its bytes) so a fresh one can be created."""
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = self.database_path.with_name(f"{self.database_path.name}.corrupt-{timestamp}")
+        counter = 1
+        while backup.exists():
+            backup = self.database_path.with_name(f"{self.database_path.name}.corrupt-{timestamp}-{counter}")
+            counter += 1
+        moved = False
+        if self.database_path.exists():
+            os.replace(self.database_path, backup)
+            moved = True
+        for sidecar_suffix in ("-wal", "-shm", "-journal"):
+            sidecar = self.database_path.with_name(self.database_path.name + sidecar_suffix)
+            if sidecar.exists():
+                try:
+                    os.replace(sidecar, backup.with_name(backup.name + sidecar_suffix))
+                except OSError:
+                    pass
+        return backup if moved else None
+
+    def _prepare_database(self) -> None:
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._create_schema()
+        except sqlite3.DatabaseError as exc:
+            if not _is_corruption_error(exc):
+                raise
+            # Keep the damaged file for inspection instead of overwriting it in place.
+            self.corrupt_backup_path = self._quarantine_corrupt_database()
+            self._create_schema()
+
     def _ensure_ready(self) -> None:
-        """Re-create the schema if the database file was replaced or emptied at runtime."""
+        """Re-create the schema if the database file was replaced, emptied, or corrupted at runtime."""
         try:
             with self._transaction() as connection:
                 row = connection.execute(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='versions'"
                 ).fetchone()
-        except sqlite3.DatabaseError:
+        except sqlite3.DatabaseError as exc:
+            if not _is_corruption_error(exc):
+                raise
             row = None
         if row is None:
             self._prepare_database()
@@ -199,14 +243,24 @@ class HistoryStore:
         """Back up current file bytes, atomically restore a snapshot, and record the result."""
         version = self.get_version(version_id)
         target = Path(version.file_path)
+        newline = DEFAULT_NEWLINE
+        encoding = "utf-8"
         if target.exists():
             timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             backup: Path | None = target.with_name(
                 f"{target.name}.configlens-backup-{timestamp}"
             )
             shutil.copy2(target, backup)
+            try:
+                # Keep the restored file's existing line-ending style and UTF-8 BOM.
+                existing = target.read_bytes()
+                newline = detect_newline_style(existing.decode("utf-8-sig", errors="replace"))
+                if existing.startswith(codecs.BOM_UTF8):
+                    encoding = "utf-8-sig"
+            except OSError:
+                newline = DEFAULT_NEWLINE
         else:
             backup = None
-        atomic_write_text(target, version.content)
+        atomic_write_text(target, version.content, encoding=encoding, newline=newline)
         self.record(target, version.content, source=f"restore:{version.id}")
         return backup

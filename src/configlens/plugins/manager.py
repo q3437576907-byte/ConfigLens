@@ -19,6 +19,7 @@ PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 MAX_PLUGIN_BYTES = 64 * 1024 * 1024
 MAX_FILE_BYTES = 16 * 1024 * 1024
+ZIP_READ_CHUNK_BYTES = 64 * 1024
 
 
 class PluginError(ValueError):
@@ -262,10 +263,19 @@ class PluginManager:
                             destination.mkdir(parents=True, exist_ok=True)
                         else:
                             destination.parent.mkdir(parents=True, exist_ok=True)
-                            data = archive.read(member)
-                            if len(data) > MAX_FILE_BYTES:
-                                raise PluginError("ZIP member expands beyond the file limit")
-                            destination.write_bytes(data)
+                            # Stream in chunks and count real bytes so a forged file_size header cannot bypass the limit.
+                            written = 0
+                            with archive.open(member) as source_stream, destination.open("wb") as destination_stream:
+                                while True:
+                                    chunk = source_stream.read(ZIP_READ_CHUNK_BYTES)
+                                    if not chunk:
+                                        break
+                                    written += len(chunk)
+                                    if written > MAX_FILE_BYTES:
+                                        raise PluginError("ZIP member expands beyond the file limit")
+                                    destination_stream.write(chunk)
+                            if written != member.file_size:
+                                raise PluginError("ZIP member size does not match its header")
             except zipfile.BadZipFile as exc:
                 raise PluginError("The selected file is not a valid ZIP archive") from exc
             if (extracted / "manifest.json").is_file():
