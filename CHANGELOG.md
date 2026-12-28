@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-28
+
+### Changed
+
+- README now includes a feature overview, download instructions, verification status, and a main-window screenshot.
+- Release builds and installer metadata now use version 0.1.4. No application code changed since 0.1.3.
+
 ## 0.1.3 — 2026-12-27
 
 ### Added

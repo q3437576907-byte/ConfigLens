@@ -2,14 +2,14 @@
 
 ConfigLens is a free, local-first Windows desktop application for editing, validating, and managing JSON, YAML, and TOML configuration files. It is built for developers and system administrators who edit config files by hand and want syntax-aware editing, safe saves, local version history, format tools, and a plugin runtime without an account, server, or API.
 
-Current release: **0.1.3** for Windows x64 ([release notes](docs/RELEASE_NOTES-0.1.3.md)). MIT licensed.
+Current release: **0.1.4** for Windows x64 ([release notes](docs/RELEASE_NOTES-0.1.4.md)). MIT licensed.
 
 ![ConfigLens main window](docs/screenshot-main.png)
 
 ## Download and run
 
-- **Portable:** download `ConfigLens-0.1.3-windows-x64-portable.zip` from [GitHub Releases](https://github.com/q3437576907-byte/ConfigLens/releases/latest), extract it, and run `ConfigLens.exe`. Python is not required.
-- **Installer:** download and run `ConfigLens-0.1.3-windows-x64-Setup.exe`. It installs per-user and does not require administrator rights. Uninstalling keeps your data in `%LOCALAPPDATA%\ConfigLens`.
+- **Portable:** download `ConfigLens-0.1.4-windows-x64-portable.zip` from [GitHub Releases](https://github.com/q3437576907-byte/ConfigLens/releases/latest), extract it, and run `ConfigLens.exe`. Python is not required.
+- **Installer:** download and run `ConfigLens-0.1.4-windows-x64-Setup.exe`. It installs per-user and does not require administrator rights. Uninstalling keeps your data in `%LOCALAPPDATA%\ConfigLens`.
 - SHA256 sidecar files sit beside both downloads. The binaries are not code-signed, so Windows SmartScreen may show a warning.
 
 ## Features
@@ -26,9 +26,9 @@ Current release: **0.1.3** for Windows x64 ([release notes](docs/RELEASE_NOTES-0
 ## Verification status
 
 - Automated suite: 74 tests pass, run three times in a row (offscreen Qt, Python 3.14).
-- Real-window check on the frozen 0.1.3 portable build: open a JSON file with UTF-8 BOM and CRLF, line numbers and syntax highlighting visible, edit and save, open local history and restore an older version — BOM and CRLF preserved.
+- Real-window check on the frozen 0.1.3 portable build (same application code as 0.1.4): open a JSON file with UTF-8 BOM and CRLF, line numbers and syntax highlighting visible, edit and save, open local history and restore an older version — BOM and CRLF preserved.
 - Installer built with Inno Setup 6.7.3: silent per-user install, installed first launch, and silent uninstall passed (user data kept on uninstall).
-- Not yet verified: clean Windows machine, separate Windows user account, and code signing. Format conversion, comparison, JSON Tools, and plugin dialogs were covered by automated tests, not the manual GUI pass. Details are in the [0.1.3 release notes](docs/RELEASE_NOTES-0.1.3.md).
+- Not yet verified: clean Windows machine, separate Windows user account, and code signing. Format conversion, comparison, JSON Tools, and plugin dialogs were covered by automated tests, not the manual GUI pass. Details are in the [0.1.4 release notes](docs/RELEASE_NOTES-0.1.4.md).
 
 ## Requirements
 
@@ -87,7 +87,7 @@ The portable folder can be copied and launched from another directory. User data
 
 The Inno Setup source is `installer/ConfigLens.iss`. It is configured for a per-user installation (`ArchitecturesAllowed=x64compatible`), optional desktop and Start Menu shortcuts, and leaves `%LOCALAPPDATA%\ConfigLens` untouched on uninstall. Compile it with Inno Setup after building and testing the portable folder.
 
-The 0.1.3 installer, `ConfigLens-0.1.3-windows-x64-Setup.exe`, has been compiled with Inno Setup 6.7.3 and passed silent per-user install, installed first-launch and silent uninstall tests; checksums and test notes are in the [0.1.3 release notes](docs/RELEASE_NOTES-0.1.3.md). The frozen 0.1.3 portable build was also exercised in a real window on this machine (open, edit, save, line numbers and syntax highlighting, local history restore preserving BOM and CRLF). Testing on a clean Windows machine or a separate Windows user account has not been verified.
+The 0.1.4 installer, `ConfigLens-0.1.4-windows-x64-Setup.exe`, has been compiled with Inno Setup 6.7.3 and passed silent per-user install, installed first-launch and silent uninstall tests; checksums and test notes are in the [0.1.4 release notes](docs/RELEASE_NOTES-0.1.4.md). The frozen 0.1.3 portable build (same application code as 0.1.4) was also exercised in a real window on this machine (open, edit, save, line numbers and syntax highlighting, local history restore preserving BOM and CRLF). Testing on a clean Windows machine or a separate Windows user account has not been verified.
 
 ## Plugin execution and security
 
